@@ -1,0 +1,24 @@
+# 共用設定
+#
+# 複製為 00-common.conf 後生效。conf.d 依檔名排序載入，
+# 檔名前綴 00- 是為了確保這份最先被讀取（map 必須早於引用它的 server）。
+#
+#   cp nginx/conf.d/00-common.conf.example nginx/conf.d/00-common.conf
+
+# 回應標頭與錯誤頁不顯示 nginx 版本號
+server_tokens off;
+
+# WebSocket 用：只有帶 Upgrade 標頭的請求才送出 Connection: upgrade，
+# 一般請求送 close，避免破壞與後端的 keepalive。
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# 未匹配任何 server_name 的請求直接斷線，
+# 避免這台 proxy 被任意 Host 標頭當成跳板。
+server {
+    listen      80 default_server;
+    server_name _;
+    return      444;
+}

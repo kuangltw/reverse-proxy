@@ -1,0 +1,18 @@
+# 憑證與私鑰
+nginx/certs/*
+!nginx/certs/.gitkeep
+
+# 實際使用的網域設定（只保留 .example 模板）
+nginx/conf.d/*.conf
+!nginx/conf.d/*.conf.example
+
+# 備份與暫存檔
+*.bak
+*.bak-*
+*.backup
+*.orig
+*.tmp
+*~
+
+# 系統
+.DS_Store

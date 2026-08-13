@@ -1,0 +1,70 @@
+# 單一網域的反向代理設定模板
+#
+#   cp nginx/conf.d/example.local.com.conf.example nginx/conf.d/my-service.conf
+#
+# 需要一併調整：server_name、ssl_certificate(_key)、proxy_pass
+# 依賴 00-common.conf 定義的 $connection_upgrade
+
+server {
+    listen      80;
+    server_name example.local.com;
+
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen      443 ssl;
+    http2       on;
+    server_name example.local.com;
+
+    ssl_certificate     /etc/nginx/certs/example.local.com.pem;
+    ssl_certificate_key /etc/nginx/certs/example.local.com-key.pem;
+
+    # --- TLS ---
+    # 只保留 TLS 1.2 / 1.3；1.3 的 cipher 由 OpenSSL 決定，此處僅列 1.2 用的。
+    ssl_protocols             TLSv1.2 TLSv1.3;
+    ssl_ciphers               ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache         shared:SSL:10m;
+    ssl_session_timeout       1d;
+    ssl_session_tickets       off;
+
+    # --- 回應標頭 ---
+    # 注意：任一 location 內若出現 add_header，本層的 add_header 會全部失效，
+    # 屆時需在該 location 內重新宣告。
+    add_header X-Content-Type-Options nosniff             always;
+    add_header Referrer-Policy        strict-origin-when-cross-origin always;
+
+    # HSTS：本機開發預設不啟用。
+    # 一旦送出，瀏覽器會在 max-age 期間強制對這個網域使用 HTTPS，
+    # 之後想在同網域跑純 HTTP 服務會連不上（需手動清除瀏覽器的 HSTS 紀錄）。
+    # 僅在確定該網域永遠走 HTTPS 時才解除註解。
+    # add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # --- 請求限制 ---
+    client_max_body_size 20m;   # 需要上傳大檔時再調高
+
+    location / {
+        proxy_pass http://host.docker.internal:8080;
+
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header X-Forwarded-Port  443;
+
+        # WebSocket / HTTP 升級
+        proxy_http_version 1.1;
+        proxy_set_header   Upgrade    $http_upgrade;
+        proxy_set_header   Connection $connection_upgrade;
+
+        # 逾時：預設 60s 對長輪詢與 WebSocket 太短
+        proxy_connect_timeout 10s;
+        proxy_send_timeout    300s;
+        proxy_read_timeout    300s;
+
+        # 後端回應交由瀏覽器即時處理，不在 proxy 端緩衝
+        proxy_buffering off;
+    }
+}
